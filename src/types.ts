@@ -66,6 +66,25 @@ export interface Gps {
   velocidad?: number;   // km/h en la última señal
 }
 
+// El reparto de UN día según el «Resumen de rutas diario» del GPS (30/11/2026, Facu: «poder tener quiénes están en reparto
+// cada día»). Lo escribe scripts/gps-subir.cjs cada 30 min en config/gps-dia-AAAA-MM-DD (solo se LEE el GPS).
+export interface GpsRuta {
+  conductor: string;      // como en el GPS sin el número: «JOSE CARLOS MAGAN TORRES»; '' si no tenía chófer puesto
+  numero?: string;        // el número del chófer en el GPS («23»)
+  taller?: string;        // si el «conductor» era un «00 TALLER …»
+  salida: string;         // «08:06»
+  vuelta: string;         // «09:26» (hasta que vuelve, la hora de la última señal)
+  km: number | null;
+  enMarchaMin: number | null;
+  ralentiMin: number | null;
+}
+export interface GpsDia {
+  fecha: string;                          // «2026-11-30»
+  leido: string;                          // ISO: la última vez que cambió
+  vehiculos: Record<string, GpsRuta[]>;   // matrícula de la app → sus rutas ese día (casi siempre una)
+  sinRuta: string[];                      // los del GPS que no se movieron
+}
+
 // Trámites que se llevan a un sitio con cita (ITV, ATP, tacógrafo). El seguro vence pero no tiene cita.
 export type ClaveTramite = 'itv' | 'atp' | 'tacografo';
 export type ClaveVencimiento = ClaveTramite | 'seguro';

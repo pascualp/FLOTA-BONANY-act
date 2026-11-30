@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { Car, AlertCircle, Plus, Mail, LogOut, Truck, Wifi, WifiOff, Database } from 'lucide-react';
+import { Car, AlertCircle, Plus, Mail, LogOut, Truck, Wifi, WifiOff, Database, Route } from 'lucide-react';
 import { db, auth } from './lib/firebase';
 import { collection, onSnapshot, query } from 'firebase/firestore';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
@@ -14,6 +14,7 @@ import { pedirUrlsFotos } from './lib/documentosApi';
 // Components
 import { AlertsList } from './components/AlertsList';
 import { VehicleList } from './components/VehicleList';
+import { RepartoDias } from './components/RepartoDias';
 import { VehicleModal } from './components/VehicleModal';
 import { AddVehicleModal } from './components/AddVehicleModal';
 
@@ -259,6 +260,7 @@ export default function App() {
             {pestana('vehicles', <Truck className="w-5 h-5" />, 'Vehículos', (
               <span className="ml-auto bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full text-[10px] font-bold">{vehicles.length}</span>
             ))}
+            {pestana('reparto', <Route className="w-5 h-5" />, 'Reparto')}
           </ul>
           {/* No es una pantalla: es una acción. Antes estaba en el menú como si lo fuera. */}
           <button onClick={sendEmailReport} disabled={isSendingEmail}
@@ -298,9 +300,10 @@ export default function App() {
 
         <div className="flex justify-between items-center gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="text-xl md:text-2xl font-bold text-slate-800">{activeTab === 'vehicles' ? 'Vehículos' : 'Qué hay que hacer'}</h2>
+            <h2 className="text-xl md:text-2xl font-bold text-slate-800">{activeTab === 'vehicles' ? 'Vehículos' : activeTab === 'reparto' ? 'Reparto' : 'Qué hay que hacer'}</h2>
             <p className="text-slate-500 text-xs md:text-sm">
               {activeTab === 'vehicles' ? `${vehicles.length} en la flota${fuera.length ? ` · ${fuera.length} fuera` : ''}`
+                : activeTab === 'reparto' ? 'Quién llevó cada vehículo cada día, según el GPS'
                 : porMirar > 0 ? `${porMirar} ${porMirar === 1 ? 'cosa pendiente' : 'cosas pendientes'} en ${conAlgo} de ${vehicles.length} vehículos` : `Todo en regla en los ${vehicles.length} vehículos`}
             </p>
           </div>
@@ -329,6 +332,10 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'reparto' && (
+          <RepartoDias vehicles={vehicles} setSelectedVehicle={setSelectedVehicle} demo={DEMO} />
+        )}
+
         <div className="hidden md:flex bg-slate-900 text-white p-4 rounded-2xl items-center justify-between px-6 shadow-xl shrink-0 mt-auto gap-4">
           <div className="flex items-center gap-6 text-[11px] font-bold">
             <span className={`flex items-center gap-2 ${enLinea ? 'text-emerald-300' : 'text-amber-300'}`}>
@@ -349,8 +356,9 @@ export default function App() {
         {[
           { id: 'alerts', icono: <AlertCircle className="w-5 h-5" />, texto: 'Por hacer', badge: porMirar },
           { id: 'vehicles', icono: <Truck className="w-5 h-5" />, texto: 'Vehículos', badge: 0 },
+          { id: 'reparto', icono: <Route className="w-5 h-5" />, texto: 'Reparto', badge: 0 },
         ].map((b) => (
-          <button key={b.id} onClick={() => setActiveTab(b.id)} className={`relative flex flex-col items-center gap-0.5 px-4 py-1 text-[11px] font-bold ${activeTab === b.id ? 'text-blue-600' : 'text-slate-400'}`}>
+          <button key={b.id} onClick={() => setActiveTab(b.id)} className={`relative flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] font-bold ${activeTab === b.id ? 'text-blue-600' : 'text-slate-400'}`}>
             {b.icono}{b.texto}
             {b.badge > 0 && <span className="absolute -top-1 right-2 bg-red-500 text-white rounded-full text-[9px] px-1.5">{b.badge}</span>}
           </button>

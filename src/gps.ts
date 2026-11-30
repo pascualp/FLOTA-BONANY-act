@@ -1,7 +1,8 @@
 // Lo que se lee del GPS ControlGPS (27/11/2026, Facu: «podemos ver quiénes están en el taller» y «saber si los coches
 // de los chóferes que están en reparto están en regla o qué falta»). Del GPS SOLO se lee: nunca se cambia nada allí.
 // Lo usan la web, las funciones de Vercel y las pruebas: sin nada del navegador.
-import type { Gps } from './types.js';
+import type { Gps, GpsDia, GpsRuta } from './types.js';
+import { normalizarMatricula } from './utils.js';
 
 type ConGps = { gps?: Gps };
 
@@ -53,3 +54,49 @@ export const cuandoLeido = (v: ConGps) => {
   const d = new Date(v.gps.leido);
   return Number.isNaN(d.getTime()) ? '' : `leído el ${d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })} a las ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
 };
+
+// ───────────── Reparto de cada día (30/11/2026, Facu: «poder tener quiénes están en reparto cada día») ─────────────
+// Sale del «Resumen de rutas diario» del GPS, que lee cada 30 min la tarea de Windows «Arreglador - GPS flota» del PC de
+// pedidos (flota-facturas/gps_tarea.ps1 → scripts/gps-subir.cjs) y deja en la base config/gps-dia-AAAA-MM-DD.
+export const fechaIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const idDiaGps = (d: Date) => `gps-dia-${fechaIso(d)}`;
+
+// Menos km que esto en todo el día = solo lo han movido (por la base, a lavar…): no ha salido a repartir.
+// El 30/11/2026 el 6830MFW hizo 0,8 km en 2 min y el 2187KRC 7 km en 12 min.
+export const KM_MINIMO_REPARTO = 3;
+
+export type EstadoDia = 'reparto' | 'poco' | 'taller';
+export interface FilaDia<V> { matricula: string; vehiculo?: V; rutas: GpsRuta[]; km: number; estado: EstadoDia }
+
+const kmDe = (rs: GpsRuta[]) => Math.round(rs.reduce((s, r) => s + (r.km ?? 0), 0) * 100) / 100;
+
+// Lo de ese día por vehículo, con su ficha de la app al lado (si la tiene):
+//  - reparto: salió (sin contar lo hecho a nombre de un taller) y sumó KM_MINIMO_REPARTO km o más; por hora de salida;
+//  - poco:    se movió menos de eso;
+//  - taller:  todo lo que hizo fue a nombre de un «00 TALLER …»;
+//  - noSalieron: los de la flota que ese día no se movieron (o que no están en el GPS).
+export function repartoDelDia<V extends { matricula: string }>(dia: GpsDia | null | undefined, flota: V[]) {
+  const porMat = new Map(flota.map(v => [normalizarMatricula(v.matricula), v] as const));
+  const filas: FilaDia<V>[] = Object.entries(dia?.vehiculos || {}).map(([mat, rutas]) => {
+    const propias = rutas.filter(r => !r.taller);
+    const km = kmDe(propias);
+    const estado: EstadoDia = !propias.length ? 'taller' : km >= KM_MINIMO_REPARTO ? 'reparto' : 'poco';
+    return { matricula: mat, vehiculo: porMat.get(normalizarMatricula(mat)), rutas, km: estado === 'taller' ? kmDe(rutas) : km, estado };
+  });
+  const salida = (f: FilaDia<V>) => f.rutas.filter(r => !r.taller).map(r => r.salida).sort()[0] || '99:99';
+  const de = (e: EstadoDia) => filas.filter(f => f.estado === e).sort((a, b) => salida(a).localeCompare(salida(b)) || a.matricula.localeCompare(b.matricula));
+  const movidos = new Set(filas.map(f => normalizarMatricula(f.matricula)));
+  const reparto = de('reparto');
+  return {
+    reparto, poco: de('poco'), taller: de('taller'),
+    noSalieron: flota.filter(v => !movidos.has(normalizarMatricula(v.matricula))),
+    kmReparto: Math.round(reparto.reduce((s, f) => s + f.km, 0)),
+  };
+}
+
+// 128 → «2 h 8 min»; 41 → «41 min»
+export const textoMinutos = (min: number | null | undefined) =>
+  min == null ? '—' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+
+// «12,3 km»
+export const textoKmDia = (km: number) => `${km.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`;

@@ -9,4 +9,5 @@ dist/
 
 # Copia de datos REALES para el modo prueba (npm run dev → ?demo): nunca a GitHub
 public/demo-flota.json
+public/demo-gps/
 public/movil-prueba.html

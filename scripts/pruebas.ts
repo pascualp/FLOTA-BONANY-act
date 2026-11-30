@@ -10,7 +10,7 @@ import { copiaDe, fechaCopiaMal, textoCopia } from '../src/copiaCamion.ts';
 import { esFestivo, planificar, tareasPendientes } from '../src/planificador.ts';
 import { kilos, modeloDe, MODELOS } from '../src/modelos.ts';
 import { estadoAceite, leerKm, textoKm } from '../src/aceite.ts';
-import { enRepartoHoy, fechaSenal, tallerDe, diasSinSenal } from '../src/gps.ts';
+import { enRepartoHoy, fechaSenal, tallerDe, diasSinSenal, repartoDelDia, textoMinutos, idDiaGps } from '../src/gps.ts';
 import { existsSync } from 'node:fs';
 import type { Vehicle } from '../src/types.ts';
 
@@ -268,6 +268,41 @@ prueba('GPS: talleres y «en reparto hoy»', () => {
   assert.equal(enRepartoHoy(v({}), HOY), false);
   assert.equal(enRepartoHoy(v({ gps: { leido: '2026-11-25T10:00:00Z', conductor: '', senal: '25/11/26 09:12' } }), HOY), false); // sin chófer: parado en la base
   assert.equal(diasSinSenal(g('12/11/26 10:41'), HOY), 13);
+});
+
+// ---------- Reparto de cada día según el GPS (30/11/2026; datos reales de ese día) ----------
+prueba('reparto del día', () => {
+  const ruta = (conductor: string, salida: string, km: number, taller?: string) =>
+    ({ conductor, salida, vuelta: '12:00', km, enMarchaMin: 60, ralentiMin: 10, ...(taller ? { taller } : {}) });
+  const dia = {
+    fecha: '2026-11-30', leido: '2026-11-30T11:34:00Z', sinRuta: ['0313HBK'],
+    vehiculos: {
+      '3956FDZ': [ruta('JOSE CARLOS MAGAN TORRES', '08:06', 11.19)],
+      '7695LXK': [ruta('FELIX BERMUDEZ', '06:18', 124.99)],
+      '1111KDV': [ruta('', '00:26', 37.32)],                       // sin chófer en el GPS, pero salió
+      '6830MFW': [ruta('', '07:19', 0.8)],                         // solo lo movieron
+      '1415LVM': [ruta('TALLER MEBASA', '10:50', 0.26, 'MEBASA')],  // a nombre del taller
+      '9999ZZZ': [ruta('X', '09:00', 20)],                         // no está en la app
+    },
+  };
+  const flota = ['3956 FDZ', '7695LXK', '1111KDV', '6830MFW', '1415LVM', '0313HBK', '5875NDS'].map(m => v({ matricula: m }));
+  const r = repartoDelDia(dia, flota);
+  assert.deepEqual(r.reparto.map(f => f.matricula), ['1111KDV', '7695LXK', '3956FDZ', '9999ZZZ']);   // por hora de salida
+  assert.equal(r.reparto[2].vehiculo?.matricula, '3956 FDZ');                                     // la ficha, aunque lleve espacio
+  assert.equal(r.reparto[3].vehiculo, undefined);
+  assert.deepEqual(r.poco.map(f => f.matricula), ['6830MFW']);
+  assert.deepEqual(r.taller.map(f => [f.matricula, f.km]), [['1415LVM', 0.26]]);
+  assert.deepEqual(r.noSalieron.map(x => x.matricula), ['0313HBK', '5875NDS']);
+  assert.equal(r.kmReparto, 194);                                                                 // 11,19 + 124,99 + 37,32 + 20 = 193,5
+  // Un vehículo que fue al taller y además repartió: cuenta como reparto y solo con sus km
+  const mixto = repartoDelDia({ ...dia, vehiculos: { '5331KLB': [ruta('TALLER ISUZU', '07:00', 2, 'ISUZU'), ruta('JUAN LUIS REYNOSO', '08:00', 40)] } }, []);
+  assert.deepEqual(mixto.reparto.map(f => [f.matricula, f.km]), [['5331KLB', 40]]);
+  assert.equal(repartoDelDia(null, flota).noSalieron.length, flota.length);
+  assert.equal(textoMinutos(128), '2 h 8 min');
+  assert.equal(textoMinutos(41), '41 min');
+  assert.equal(textoMinutos(60), '1 h');
+  assert.equal(textoMinutos(null), '—');
+  assert.equal(idDiaGps(new Date(2026, 10, 3)), 'gps-dia-2026-11-03');
 });
 
 console.log(process.exitCode ? `\nHAY FALLOS (${n} pruebas bien)` : `✔ ${n} pruebas bien`);
