@@ -15,8 +15,6 @@ export const fechaSenal = (s: unknown): Date | null => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-const mismoDia = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-
 // En el GPS el taller se marca poniendo de «conductor» uno de los «00 TALLER …» (en la tabla salen recortados: «TALLER
 // ISUZU», «MEBASA», «TM ALCUDIA»). La lista es la de Configuración → conductores/empleados del 27/11/2026.
 export const TALLERES_GPS = ['ISUZU', 'MEDSEA', 'ANTICH - ST JOAN', 'BALCAR', 'MEBASA', 'NEURETEC', 'REFRICAR', 'TM ALCUDIA'];
@@ -29,15 +27,6 @@ export const tallerDe = (conductor: unknown): string | undefined => {
 };
 
 export const enTaller = (v: ConGps): string | undefined => v.gps?.taller || undefined;
-
-// «En reparto hoy»: en el GPS tiene un CHÓFER puesto (no un taller, no vacío) y le dio señal HOY (lo que dice la última
-// lectura del GPS). Solo la señal no basta: el GPS da señal también con el camión parado en la base (el 27/11 el
-// 1886HTY, sin chófer y con el motor apagado, tenía señal de las 09:12).
-export const enRepartoHoy = (v: ConGps, hoy = new Date()): boolean => {
-  if (!v.gps || v.gps.taller || !String(v.gps.conductor || '').trim()) return false;
-  const s = fechaSenal(v.gps.senal);
-  return !!s && mismoDia(s, hoy);
-};
 
 // Días sin señal (para avisar de un GPS que no da señal, p. ej. el 6221LJM desde el 12/11).
 export const diasSinSenal = (v: ConGps, hoy = new Date()): number | null => {
@@ -93,6 +82,16 @@ export function repartoDelDia<V extends { matricula: string }>(dia: GpsDia | nul
     kmReparto: Math.round(reparto.reduce((s, f) => s + f.km, 0)),
   };
 }
+
+// «En reparto hoy» de la lista de Vehículos: los MISMOS que «Salieron a repartir» en la vista Reparto (3 km o más, sin
+// contar lo hecho a nombre de un taller), TENGAN O NO chófer puesto en el GPS. Ficha de la app → su fila del día.
+// Antes (27/11) hacía falta el chófer puesto en el GPS y señal de hoy: el 30/11 se quedaban fuera 5 que sí salieron
+// (1111KDV, 1886HTY, 2187KRC, 8855JCY, 9151KWJ). Facu, 30/11: «hazlo como veas mejor».
+export const enRepartoDelDia = <V extends { matricula: string }>(dia: GpsDia | null | undefined, flota: V[]) =>
+  new Map(repartoDelDia(dia, flota).reparto.flatMap(f => (f.vehiculo ? [[f.vehiculo, f] as const] : [])));
+
+// Salió sin chófer puesto en el GPS: ninguna de sus rutas (sin contar las de un taller) lo tenía.
+export const sinChoferGps = (f: FilaDia<unknown>) => f.rutas.every(r => r.taller || !String(r.conductor ?? '').trim());
 
 // 128 → «2 h 8 min»; 41 → «41 min»
 export const textoMinutos = (min: number | null | undefined) =>

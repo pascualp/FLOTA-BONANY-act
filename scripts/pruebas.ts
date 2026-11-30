@@ -10,7 +10,7 @@ import { copiaDe, fechaCopiaMal, textoCopia } from '../src/copiaCamion.ts';
 import { esFestivo, planificar, tareasPendientes } from '../src/planificador.ts';
 import { kilos, modeloDe, MODELOS } from '../src/modelos.ts';
 import { estadoAceite, leerKm, textoKm } from '../src/aceite.ts';
-import { enRepartoHoy, fechaSenal, tallerDe, diasSinSenal, repartoDelDia, textoMinutos, idDiaGps } from '../src/gps.ts';
+import { enRepartoDelDia, sinChoferGps, fechaSenal, tallerDe, diasSinSenal, repartoDelDia, textoMinutos, idDiaGps } from '../src/gps.ts';
 import { existsSync } from 'node:fs';
 import type { Vehicle } from '../src/types.ts';
 
@@ -253,7 +253,7 @@ prueba('aceite: cuándo toca', () => {
 });
 
 // ---------- GPS (27/11/2026): del GPS solo se lee ----------
-prueba('GPS: talleres y «en reparto hoy»', () => {
+prueba('GPS: talleres y días sin señal', () => {
   assert.equal(tallerDe('TALLER ISUZU'), 'ISUZU');
   assert.equal(tallerDe('MEBASA'), 'MEBASA');
   assert.equal(tallerDe('TM ALCUDIA'), 'TM ALCUDIA');
@@ -261,13 +261,10 @@ prueba('GPS: talleres y «en reparto hoy»', () => {
   assert.equal(tallerDe('MAMADOU DEME'), undefined);
   assert.equal(tallerDe(''), undefined);
   assert.equal(f(fechaSenal('27/11/26 09:12')), '27/11/2026');
-  const g = (senal: string, taller?: string) => v({ gps: { leido: '2026-11-25T10:00:00Z', conductor: 'X', senal, ...(taller ? { taller } : {}) } });
-  assert.equal(enRepartoHoy(g('25/11/26 08:48'), HOY), true);
-  assert.equal(enRepartoHoy(g('12/11/26 10:41'), HOY), false);           // sin señal hoy
-  assert.equal(enRepartoHoy(g('25/11/26 07:47', 'MEBASA'), HOY), false); // en el taller
-  assert.equal(enRepartoHoy(v({}), HOY), false);
-  assert.equal(enRepartoHoy(v({ gps: { leido: '2026-11-25T10:00:00Z', conductor: '', senal: '25/11/26 09:12' } }), HOY), false); // sin chófer: parado en la base
+  const g = (senal: string) => v({ gps: { leido: '2026-11-25T10:00:00Z', conductor: 'X', senal } });
   assert.equal(diasSinSenal(g('12/11/26 10:41'), HOY), 13);
+  assert.equal(diasSinSenal(g('25/11/26 08:48'), HOY), 0);
+  assert.equal(diasSinSenal(v({}), HOY), null);
 });
 
 // ---------- Reparto de cada día según el GPS (30/11/2026; datos reales de ese día) ----------
@@ -298,6 +295,18 @@ prueba('reparto del día', () => {
   const mixto = repartoDelDia({ ...dia, vehiculos: { '5331KLB': [ruta('TALLER ISUZU', '07:00', 2, 'ISUZU'), ruta('JUAN LUIS REYNOSO', '08:00', 40)] } }, []);
   assert.deepEqual(mixto.reparto.map(f => [f.matricula, f.km]), [['5331KLB', 40]]);
   assert.equal(repartoDelDia(null, flota).noSalieron.length, flota.length);
+  // «En reparto hoy» de la lista de Vehículos (30/11): los mismos que «Salieron a repartir», con o sin chófer en el GPS
+  const hoy = enRepartoDelDia(dia, flota);
+  assert.deepEqual([...hoy.keys()].map(x => x.matricula), ['1111KDV', '7695LXK', '3956 FDZ']);    // el 9999ZZZ no tiene ficha
+  assert.equal(hoy.has(flota[3]), false);                                                         // 6830MFW: 0,8 km
+  assert.equal(hoy.has(flota[4]), false);                                                         // 1415LVM: a nombre del taller
+  assert.equal(sinChoferGps(hoy.get(flota[2])!), true);                                           // 1111KDV
+  assert.equal(sinChoferGps(hoy.get(flota[1])!), false);                                          // 7695LXK: FELIX BERMUDEZ
+  assert.equal(enRepartoDelDia(null, flota).size, 0);
+  assert.equal(enRepartoDelDia(undefined, flota).size, 0);
+  const conTaller = (rs: ReturnType<typeof ruta>[]) => [...enRepartoDelDia({ ...dia, vehiculos: { '5331KLB': rs } }, [v({ matricula: '5331KLB' })]).values()][0];
+  assert.equal(sinChoferGps(conTaller([ruta('TALLER ISUZU', '07:00', 2, 'ISUZU'), ruta('', '08:00', 40)])), true);    // el taller no cuenta como chófer
+  assert.equal(sinChoferGps(conTaller([ruta('', '07:00', 5), ruta('JUAN LUIS REYNOSO', '08:00', 40)])), false);     // en una de sus salidas sí lo tenía
   assert.equal(textoMinutos(128), '2 h 8 min');
   assert.equal(textoMinutos(41), '41 min');
   assert.equal(textoMinutos(60), '1 h');

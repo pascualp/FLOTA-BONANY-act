@@ -329,6 +329,7 @@ export default function App() {
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
             setSelectedVehicle={setSelectedVehicle}
+            demo={DEMO}
           />
         )}
 

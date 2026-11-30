@@ -1,10 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { useState, type ReactNode } from 'react';
 import { CalendarDays, Clock, MoveRight, Route, UserX, Wrench } from 'lucide-react';
-import { db } from '../lib/firebase';
-import type { GpsDia, Vehicle } from '../types';
-import { esCuotaAgotada, AVISO_CUOTA } from '../documentos';
-import { fechaIso, idDiaGps, KM_MINIMO_REPARTO, repartoDelDia, textoKmDia, textoMinutos, type FilaDia } from '../gps';
+import type { Vehicle } from '../types';
+import { useDiaGps } from '../lib/diaGps';
+import { fechaIso, KM_MINIMO_REPARTO, repartoDelDia, textoKmDia, textoMinutos, type FilaDia } from '../gps';
 
 // «Reparto»: quién llevó cada vehículo cada día, a qué hora salió y volvió y cuántos km hizo (30/11/2026, Facu: «hay que
 // hacer una conexión con el GPS para así poder tener quiénes están en reparto cada día»). Sale del «Resumen de rutas
@@ -31,21 +29,7 @@ export const RepartoDias = ({ vehicles, setSelectedVehicle, demo }: {
 }) => {
   const hoy = sinHora(new Date());
   const [fecha, setFecha] = useState<Date>(hoy);
-  const [dia, setDia] = useState<GpsDia | null | undefined>(undefined);   // undefined = cargando; null = no hay datos de ese día
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    setDia(undefined); setError('');
-    if (demo) {   // modo prueba (solo en local): copias de flota-facturas/gps/dias en public/demo-gps (fuera de GitHub)
-      let vivo = true;
-      fetch(`/demo-gps/${idDiaGps(fecha)}.json`).then(x => (x.ok ? x.json() : null)).catch(() => null)
-        .then(d => { if (vivo) setDia(d); });
-      return () => { vivo = false; };
-    }
-    return onSnapshot(doc(db, 'config', idDiaGps(fecha)),
-      (d) => setDia(d.exists() ? (d.data() as GpsDia) : null),
-      (e) => { setDia(null); setError(esCuotaAgotada(e) ? AVISO_CUOTA : `No se ha podido leer el reparto de ese día (${e.message}).`); });
-  }, [fecha.getTime(), demo]);
+  const { dia, error } = useDiaGps(fecha, demo);   // dia: undefined = cargando; null = no hay datos de ese día
 
   const esHoy = fecha.getTime() === hoy.getTime();
   const r = repartoDelDia(dia, vehicles);

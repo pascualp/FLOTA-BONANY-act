@@ -6,7 +6,8 @@ import { copiaDe } from '../copiaCamion';
 import { fechaEnPantalla, fraseVencimiento, getVehicleAlerts, NOMBRE_CORTO, papelesCaducados, problemasDe, VENCIMIENTOS, type AlertaVehiculo } from '../utils';
 import { incidenciasDe } from '../incidencias';
 import { estadoAceite, textoKm } from '../aceite';
-import { enRepartoHoy, enTaller } from '../gps';
+import { enRepartoDelDia, enTaller, KM_MINIMO_REPARTO, sinChoferGps } from '../gps';
+import { useDiaGps } from '../lib/diaGps';
 import { ImagenVehiculo } from './FotoVehiculo';
 
 interface VehicleListProps {
@@ -17,6 +18,7 @@ interface VehicleListProps {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   setSelectedVehicle: (vehicle: Vehicle) => void;
+  demo?: boolean;                                     // modo prueba (solo en local): el GPS de hoy sale de public/demo-gps
 }
 
 // String(): en la base hay fichas con campos vacíos o que no son texto; así el buscador no se rompe con ninguna.
@@ -49,27 +51,36 @@ const textoCasilla = (f?: AlertaVehiculo) =>
     : f.status === 'unknown' ? `${f.date} (no se entiende)` : `${f.status === 'danger' ? 'Caducó el' : 'Hasta el'} ${fechaEnPantalla(f.date)}`;
 
 // «En reparto hoy» y «En el taller» salen del GPS (27/11/2026, Facu: «saber si los coches de los chóferes que están en
-// reparto están en regla o qué falta» y «ver quiénes están en el taller»).
+// reparto están en regla o qué falta» y «ver quiénes están en el taller»). Desde el 30/11, «En reparto hoy» = los mismos
+// que «Salieron a repartir» hoy en la vista Reparto, tengan o no chófer puesto en el GPS.
 type Filtro = 'todos' | 'reparto' | 'taller' | 'faltanPapeles' | 'sinCopia';
 
-export const VehicleList = ({ vehicles, fuera, docsPorVehiculo, fotos, searchQuery, setSearchQuery, setSelectedVehicle }: VehicleListProps) => {
+const horaDe = (iso?: string) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+};
+
+export const VehicleList = ({ vehicles, fuera, docsPorVehiculo, fotos, searchQuery, setSearchQuery, setSelectedVehicle, demo }: VehicleListProps) => {
   const [filtro, setFiltro] = useState<Filtro>('todos');
+  const hoy = new Date();
+  const { dia, error: errorGps } = useDiaGps(hoy, demo);   // 1 documento: el reparto de hoy según el GPS
+  const repartoHoy = enRepartoDelDia(dia, vehicles);         // ficha → su fila de hoy (km, rutas, chófer del GPS)
   const term = searchQuery.trim().toLowerCase();
   const estado = (v: Vehicle) => estadoDocumentacion(v, docsPorVehiculo[v.id || ''] || []);
   const faltanPapeles = vehicles.filter(v => estado(v).faltan.length > 0).length;
   const sinCopia = vehicles.filter(v => !copiaDe(v)).length;
-  const enReparto = vehicles.filter(v => enRepartoHoy(v)).length;
   const enElTaller = vehicles.filter(v => enTaller(v)).length;
   const pasaFiltro = (v: Vehicle) =>
     filtro === 'faltanPapeles' ? estado(v).faltan.length > 0 : filtro === 'sinCopia' ? !copiaDe(v)
-      : filtro === 'reparto' ? enRepartoHoy(v) : filtro === 'taller' ? !!enTaller(v) : true;
+      : filtro === 'reparto' ? repartoHoy.has(v) : filtro === 'taller' ? !!enTaller(v) : true;
   // Cuándo se leyó el GPS por última vez (para decirlo debajo de las pestañas: la lista es tan nueva como esa lectura).
+  // El reparto de hoy lleva su propia hora; el taller sale de la última lectura de cada ficha.
   const ultimaLectura = vehicles.map(v => v.gps?.leido || '').sort().pop();
   const activos = vehicles.filter(v => coincide(v, term) && pasaFiltro(v));
   const deFuera = fuera.filter(v => coincide(v, term));
 
   // Pestañas que filtran y a la vez dicen cuántos hay de cada cosa (antes: dos frases y dos botones aparte).
-  const pestana = (f: Filtro, texto: string, n: number, activa: string) => (
+  const pestana = (f: Filtro, texto: string, n: number | string, activa: string) => (
     <button onClick={() => setFiltro(f)}
       className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-colors flex items-center gap-2 ${filtro === f ? activa : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
       {texto}<span className={`text-xs font-bold px-2 py-0.5 rounded-full ${filtro === f ? 'bg-white text-slate-800' : 'bg-slate-100'}`}>{n}</span>
@@ -97,16 +108,26 @@ export const VehicleList = ({ vehicles, fuera, docsPorVehiculo, fotos, searchQue
         </div>
         <div className="flex flex-wrap gap-2">
           {pestana('todos', 'Todos', vehicles.length, 'bg-slate-800 text-white border-slate-800')}
-          {pestana('reparto', '🚚 En reparto hoy', enReparto, 'bg-emerald-50 text-emerald-800 border-emerald-300')}
+          {pestana('reparto', '🚚 En reparto hoy', dia === undefined ? '…' : repartoHoy.size, 'bg-emerald-50 text-emerald-800 border-emerald-300')}
           {pestana('taller', '🔧 En el taller', enElTaller, 'bg-orange-50 text-orange-800 border-orange-300')}
           {pestana('faltanPapeles', 'Faltan papeles', faltanPapeles, 'bg-red-50 text-red-700 border-red-300')}
           {pestana('sinCopia', 'Sin copia en el camión', sinCopia, 'bg-blue-50 text-blue-800 border-blue-300')}
         </div>
-        {(filtro === 'reparto' || filtro === 'taller') && (
+        {filtro === 'reparto' && (
           <p className="text-xs text-slate-500">
-            {filtro === 'reparto' ? 'Los que en el GPS tienen chófer puesto y han dado señal hoy, con lo que les falta o les caduca. ' : 'Los que en el GPS tienen puesto un taller de «conductor». '}
-            {ultimaLectura ? `Según el GPS leído el ${new Date(ultimaLectura).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.` : 'Todavía no se ha leído el GPS.'}
+            Los que hoy han hecho {KM_MINIMO_REPARTO} km o más, tengan o no chófer puesto en el GPS (lo hecho a nombre de un
+            taller no cuenta), con lo que les falta o les caduca. Son los mismos que en «Reparto».{' '}
+            {horaDe(dia?.leido) ? `Según el GPS leído el ${horaDe(dia?.leido)}.` : ''}
           </p>
+        )}
+        {filtro === 'taller' && (
+          <p className="text-xs text-slate-500">
+            Los que en el GPS tienen puesto un taller de «conductor».{' '}
+            {horaDe(ultimaLectura) ? `Según el GPS leído el ${horaDe(ultimaLectura)}.` : 'Todavía no se ha leído el GPS.'}
+          </p>
+        )}
+        {filtro === 'reparto' && errorGps && (
+          <p className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-3 text-sm">{errorGps}</p>
         )}
       </div>
       <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-8 bg-slate-50/60">
@@ -116,7 +137,8 @@ export const VehicleList = ({ vehicles, fuera, docsPorVehiculo, fotos, searchQue
             <p>{term ? 'No se encontraron vehículos que coincidan con la búsqueda.'
               : filtro === 'sinCopia' ? 'Todos llevan ya la copia de los papeles en el camión.'
               : filtro === 'faltanPapeles' ? 'A ninguno le faltan papeles.'
-              : filtro === 'reparto' ? 'Según la última lectura del GPS, hoy no ha salido ninguno.'
+              : filtro === 'reparto' ? (dia === undefined ? 'Cargando el GPS de hoy…' : errorGps ? 'No se ha podido leer el GPS de hoy.'
+                : dia === null ? 'Todavía no hay nada del GPS de hoy (se lee cada media hora desde las 6:00).' : 'Según el GPS, hoy todavía no ha salido ninguno.')
               : filtro === 'taller' ? 'Según la última lectura del GPS, no hay ninguno en el taller.' : 'No hay vehículos en la flota.'}</p>
           </div>
         ) : (
@@ -129,7 +151,7 @@ export const VehicleList = ({ vehicles, fuera, docsPorVehiculo, fotos, searchQue
               const copia = copiaDe(v);
               const aceite = estadoAceite(v);
               const taller = enTaller(v);
-              const reparto = enRepartoHoy(v);
+              const reparto = repartoHoy.get(v);
               const avisaAceite = aceite.status === 'danger' || aceite.status === 'warning';
               // Papeles que tiene pero cuya fecha ya pasó: «tener el PDF» no es estar en regla.
               const vencidos = papelesCaducados(v).filter(c => e.exigidos.some(x => x.categoria === c && x.docs.length));
@@ -154,6 +176,7 @@ export const VehicleList = ({ vehicles, fuera, docsPorVehiculo, fotos, searchQue
                     <div className="flex flex-wrap gap-1.5 mt-3">
                       {taller && <Insignia clase="bg-orange-100 text-orange-800">🔧 En el taller ({taller})</Insignia>}
                       {reparto && <Insignia clase="bg-emerald-100 text-emerald-800">🚚 En reparto hoy</Insignia>}
+                      {reparto && sinChoferGps(reparto) && <Insignia clase="bg-amber-100 text-amber-800">Sin chófer en el GPS</Insignia>}
                       {avisaAceite && <Insignia clase={aceite.status === 'danger' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}>🛢 {aceite.status === 'danger' ? 'Toca el aceite' : 'Aceite pronto'}</Insignia>}
                       {p.vencidos > 0 && <Insignia clase="bg-red-100 text-red-700">{p.vencidos} {p.vencidos === 1 ? 'caducado' : 'caducados'}</Insignia>}
                       {p.pronto > 0 && <Insignia clase="bg-amber-100 text-amber-800">{p.pronto === 1 ? '1 caduca pronto' : `${p.pronto} caducan pronto`}</Insignia>}
