@@ -620,12 +620,16 @@ async function atenderMensaje(msg: any) {
   if (msg.photo?.length) {
     const grande = msg.photo[msg.photo.length - 1];
     adjunto = { fileId: grande.file_id, unico: grande.file_unique_id, nombre: `foto-${hoyTexto().split('/').reverse().join('-')}.jpg`, mime: 'image/jpeg' };
-  } else if (msg.document) {
+  }
+  // Los audios reenviados desde WhatsApp (.opus, .ogg, .m4a…) llegan como DOCUMENTO, no como nota de voz (Facu, 11/12).
+  const docEsAudio = !!msg.document && (/^audio\//.test(msg.document.mime_type || '') ||
+    /\.(opus|ogg|oga|m4a|mp3|aac|amr|wav)$/i.test(msg.document.file_name || ''));
+  if (!adjunto && msg.document && !docEsAudio) {
     adjunto = { fileId: msg.document.file_id, unico: msg.document.file_unique_id, nombre: msg.document.file_name || 'archivo', mime: msg.document.mime_type || 'application/octet-stream' };
   }
 
-  // Audio (nota de voz, archivo de audio o vídeo redondo): se pasa a texto y se trata como si lo hubieran escrito.
-  const audio = msg.voice ?? msg.audio ?? msg.video_note;
+  // Audio (nota de voz, archivo de audio, audio reenviado de WhatsApp o vídeo redondo): se pasa a texto y se trata como si lo hubieran escrito.
+  const audio = msg.voice ?? msg.audio ?? msg.video_note ?? (docEsAudio ? msg.document : undefined);
   let oido = '';
   if (audio) {
     const responder = { reply_to_message_id: msg.message_id, allow_sending_without_reply: true };
