@@ -8,6 +8,19 @@ export const diaDe = (fecha: string) => {
   return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
 };
 
+// Facturas de taller: SOLO las del año en curso (Facu, 14/12/2026: «todo lo que sea anterior a este año quítalo, solo
+// dejamos lo de este año, y del año que viene a mediados de año se quita lo de este año»). Primer día que se guarda
+// (aaaa-mm-dd): de enero a junio, el 1 de enero del año PASADO; desde el 1 de julio, el 1 de enero del año en curso.
+// Las de antes no se aceptan (web, bot, importador) y el cron diario quita las que se quedan atrás (api/_lib/
+// limpiezaFacturas.ts). scripts/facturas-anio.cjs e importar-reparaciones.cjs la copian: si cambias una, cambia las otras
+// (npm test comprueba que sean iguales).
+export const corteFacturas = (hoy = new Date()) => `${hoy.getMonth() >= 6 ? hoy.getFullYear() : hoy.getFullYear() - 1}-01-01`;
+export const textoCorte = (corte: string) => corte.split('-').reverse().join('/');
+// ¿La factura de esa fecha (dd/mm/aaaa) es de antes del corte? (Si la fecha no se entiende, no: eso lo avisa otro sitio.)
+export const anteriorAlCorte = (fecha: string, hoy = new Date()) => { const d = diaDe(fecha); return !!d && d < corteFacturas(hoy); };
+export const avisoCorte = (hoy = new Date()) =>
+  `Solo se guardan las facturas de taller desde el ${textoCorte(corteFacturas(hoy))}: las anteriores ya no van en la app.`;
+
 // «1.234,56 €», «1234.56», 1234.56 → 1234.56. null si no es un importe.
 export const leerImporte = (v: unknown): number | null => {
   if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;

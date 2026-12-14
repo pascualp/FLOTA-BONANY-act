@@ -9,7 +9,7 @@ import { AVISO_CUOTA, esCuotaAgotada, guardar, leer, rutaNueva } from './_lib/ar
 import { conCambio, getVehicleAlerts, nuevoCambio, parseEsDate, textoCita, VENCIMIENTOS } from '../src/utils.js';
 import { CATEGORIAS, categoriaDe, esCategoria, estadoDocumentacion, MAX_BYTES, TIPOS_ARCHIVO, type DocResumen } from '../src/documentos.js';
 import { diasOcupados, planificar, tareasPendientes, textoPlan } from '../src/planificador.js';
-import { diaDe, euros, gastoPorAnio, leerImporte, ordenar, refReparacion, textoReparacion, ultimaDe } from '../src/reparaciones.js';
+import { anteriorAlCorte, avisoCorte, diaDe, euros, gastoPorAnio, leerImporte, ordenar, refReparacion, textoReparacion, ultimaDe } from '../src/reparaciones.js';
 import { arregladaPor, conIncidencia, incidenciasDe, nuevaIncidencia, queArregla, sinIncidencia, textoIncidencia } from '../src/incidencias.js';
 import { copiaDe, fechaCopiaMal, textoCopia } from '../src/copiaCamion.js';
 import type { ClaveTramite, ClaveVencimiento, Reparacion, Vehicle } from '../src/types.js';
@@ -335,6 +335,7 @@ async function ejecutar(ctx: Ctx, nombre: string, e: any): Promise<string> {
     case 'proponer_reparacion': {
       const v = await vehiculoDe(ctx, e.matricula);
       if (!esFecha(e.fecha)) throw new Error('La fecha tiene que ser dd/mm/aaaa');
+      if (anteriorAlCorte(e.fecha)) throw new Error(avisoCorte());
       const que = textoLimpio(e.que);
       if (!que) throw new Error('Falta qué se le hizo');
       const importe = e.importe != null && e.importe !== '' ? leerImporte(e.importe) : null;
@@ -406,6 +407,8 @@ async function aplicar(p: any, quien: string) {
       return;
     }
     case 'reparacion': {
+      // Propuesta antes del 1 de julio y aprobada después: la fecha ya puede haber quedado atrás.
+      if (anteriorAlCorte(d.rep.fecha)) throw new Error(avisoCorte());
       // La misma factura no se apunta dos veces (matrícula|fecha|nº de factura, la misma clave que usa el importador).
       const ref = refReparacion(d.matricula, d.rep.fecha, d.rep.factura);
       if (d.rep.factura) {

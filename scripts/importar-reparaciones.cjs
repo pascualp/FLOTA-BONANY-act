@@ -33,6 +33,9 @@ const lista = JSON.parse(fs.readFileSync(listaRuta, 'utf8'));
 const norm = (m) => String(m || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const diaDe = (f) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(f || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+// Solo las facturas del año en curso (Facu 14/12/2026). Copia de corteFacturas() de src/reparaciones.ts: si cambias una,
+// cambia la otra (y la de scripts/facturas-anio.cjs).
+const corteFacturas = (hoy = new Date()) => `${hoy.getMonth() >= 6 ? hoy.getFullYear() : hoy.getFullYear() - 1}-01-01`;
 
 // ¿Una reparación POSTERIOR ya arregla el aviso? Copia de arregladaPor() de src/incidencias.ts (Facu 26/11: «si algo se
 // arregló, no me lo pongas como incidencia»). Si cambias una, cambia la otra.
@@ -52,7 +55,7 @@ const euros = (n) => (n == null ? '' : n.toLocaleString('es-ES', { style: 'curre
   const vehs = (await db.collection('vehicles').select('matricula', 'baja', 'historial', 'ultimaReparacion', 'incidencias').get()).docs;
   const yaHay = new Map();     // id vehículo → Set de ref ya importadas
   const previas = new Map();   // id vehículo → reparaciones que ya tiene (para ver si un aviso ya se arregló)
-  let nuevas = 0, repetidas = 0, problemas = 0;
+  let nuevas = 0, repetidas = 0, problemas = 0, viejas = 0;
   const resumen = new Map();   // id vehículo → { n, desde, hasta } de lo importado en bloque (Winclass)
   for (const r of lista) {
     const mat = norm(r.matricula);
@@ -61,6 +64,7 @@ const euros = (n) => (n == null ? '' : n.toLocaleString('es-ES', { style: 'curre
     const v = activos.length === 1 ? activos[0] : vs.length === 1 ? vs[0] : null;
     if (!v) { console.log(`!! ${mat}: ${vs.length} fichas → no se toca («${r.que}»)`); problemas++; continue; }
     if (!diaDe(r.fecha) || !r.que) { console.log(`!! ${mat}: falta la fecha o qué se hizo → no se toca`); problemas++; continue; }
+    if (diaDe(r.fecha) < corteFacturas()) { viejas++; continue; } // de antes del corte: no se guardan (se cuentan abajo)
     // Misma regla que refReparacion() de src/reparaciones.ts (matrícula|fecha|nº factura): así una factura que ya llegó
     // por Telegram no se importa otra vez. Sin nº de factura, también el texto (para no juntar dos distintas).
     const limpio = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9/]/g, '');
@@ -148,4 +152,5 @@ const euros = (n) => (n == null ? '' : n.toLocaleString('es-ES', { style: 'curre
     console.log(`H  ${actual.get('matricula')}: ${cambio.que}`);
   }
   console.log(`\n${HACER ? 'Importadas' : 'Se importarían'}: ${nuevas} · ya estaban: ${repetidas} · problemas: ${problemas}`);
+  if (viejas) console.log(`(${viejas} de antes del ${corteFacturas().split('-').reverse().join('/')} no se importan: solo se guardan las del año en curso)`);
 })().catch((e) => { console.error('ERROR', e.message); process.exit(1); });

@@ -4,7 +4,7 @@ import { Wrench, Plus, Paperclip, Trash2, Loader2, Pencil } from 'lucide-react';
 import { db } from '../lib/firebase';
 import type { Reparacion, Vehicle } from '../types';
 import { aFechaInput, deFechaInput } from '../utils';
-import { diaDe, euros, gastoPorAnio, leerImporte, ordenar, ultimaDe } from '../reparaciones';
+import { anteriorAlCorte, avisoCorte, diaDe, euros, gastoPorAnio, leerImporte, ordenar, ultimaDe } from '../reparaciones';
 import { abrirDocumento, subirDocumento, tipoDe } from '../lib/documentosApi';
 import { guardarCambios, quienWeb } from '../lib/guardarVehiculo';
 import { AVISO_CUOTA, esCuotaAgotada, MAX_BYTES, TIPOS_ARCHIVO } from '../documentos';
@@ -50,6 +50,7 @@ export const ReparacionesVehiculo = ({ vehiculo, demo }: { vehiculo: Vehicle; de
     if (!form || !vehiculo.id) return;
     const fecha = deFechaInput(form.fecha);
     if (!fecha || !form.que.trim()) { alert('Pon al menos la fecha y qué se le hizo'); return; }
+    if (anteriorAlCorte(fecha)) { alert(avisoCorte()); return; }
     const importe = form.importe.trim() ? leerImporte(form.importe) : null;
     if (form.importe.trim() && importe === null) { alert('El importe no se entiende (p. ej. 1234,56)'); return; }
     const km = form.km.trim() ? Number(form.km.replace(/\D/g, '')) : null;

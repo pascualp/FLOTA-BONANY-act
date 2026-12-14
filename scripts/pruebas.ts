@@ -4,14 +4,14 @@
 import assert from 'node:assert/strict';
 import { getAlertStatus, getVehicleAlerts, noAplica, papelesCaducados, parseEsDate, problemasDe, aFechaInput, deFechaInput, normalizarMatricula, conCambio, nuevoCambio, HISTORIAL_MAX, fechaEnPantalla, fraseVencimiento, type AlertaVehiculo } from '../src/utils.ts';
 import { tieneAcceso } from '../src/acceso.ts';
-import { leerImporte, gastoPorAnio, diaDe, refReparacion, ultimaDe } from '../src/reparaciones.ts';
+import { leerImporte, gastoPorAnio, diaDe, refReparacion, ultimaDe, corteFacturas, textoCorte, anteriorAlCorte, avisoCorte } from '../src/reparaciones.ts';
 import { arregladaPor, queArregla } from '../src/incidencias.ts';
 import { copiaDe, fechaCopiaMal, textoCopia } from '../src/copiaCamion.ts';
 import { esFestivo, planificar, tareasPendientes } from '../src/planificador.ts';
 import { kilos, modeloDe, MODELOS } from '../src/modelos.ts';
 import { estadoAceite, leerKm, textoKm } from '../src/aceite.ts';
 import { enRepartoDelDia, sinChoferGps, fechaSenal, tallerDe, diasSinSenal, repartoDelDia, textoMinutos, idDiaGps } from '../src/gps.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { Vehicle } from '../src/types.ts';
 
 let n = 0;
@@ -144,6 +144,25 @@ prueba('la «última reparación» no retrocede al apuntar una factura vieja', (
   assert.equal(ultimaDe([{ fecha: '31/10/2026' }, { fecha: '25/09/2026' }]), '31/10/2026');
   assert.equal(ultimaDe([{ fecha: '22/10/2026' }, { fecha: '' }, { fecha: '31/10/2026' }]), '31/10/2026');
   assert.equal(ultimaDe([]), '');
+});
+prueba('facturas de taller: solo las del año en curso, y el año pasado hasta el 30 de junio', () => {
+  assert.equal(corteFacturas(new Date(2026, 11, 14)), '2026-01-01');          // 14/12/2026: fuera todo lo de antes de 2026
+  assert.equal(corteFacturas(new Date(2027, 0, 15)), '2026-01-01');           // enero-junio 2027: 2026 y 2027
+  assert.equal(corteFacturas(new Date(2027, 5, 30, 23, 59)), '2026-01-01');
+  assert.equal(corteFacturas(new Date(2027, 6, 1, 0, 0)), '2027-01-01');      // desde el 1 de julio: solo 2027
+  assert.equal(textoCorte('2027-01-01'), '01/01/2027');
+  const hoy = new Date(2026, 11, 14);
+  assert.equal(anteriorAlCorte('31/12/2025', hoy), true);
+  assert.equal(anteriorAlCorte('01/01/2026', hoy), false);
+  assert.equal(anteriorAlCorte('', hoy), false);                              // sin fecha: lo avisa otro sitio
+  assert.equal(anteriorAlCorte('31/12/2026', new Date(2027, 6, 1)), true);
+  assert.match(avisoCorte(hoy), /desde el 01\/01\/2026/);
+});
+prueba('la regla del corte de facturas es la misma en los scripts .cjs', () => {
+  const regla = '`${hoy.getMonth() >= 6 ? hoy.getFullYear() : hoy.getFullYear() - 1}-01-01`';
+  for (const a of ['src/reparaciones.ts', 'scripts/facturas-anio.cjs', 'scripts/importar-reparaciones.cjs']) {
+    assert.ok(readFileSync(a, 'utf8').includes(regla), `${a} no tiene la misma regla que corteFacturas()`);
+  }
 });
 prueba('la misma factura por Telegram y por el importador da la misma clave', () => {
   const bot = refReparacion('8031 MHJ', '25/09/2026', '#2026/002316');

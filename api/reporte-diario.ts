@@ -6,6 +6,7 @@ import {
 } from './_lib/flota.js';
 import type { Alert } from '../src/types.js';
 import { AVISO_SIN_ACCESO, tieneAcceso } from '../src/acceso.js';
+import { limpiarFacturasViejas, textoLimpieza } from './_lib/limpiezaFacturas.js';
 
 // Reporte de vencimientos de la flota (/api/reporte-diario).
 // - Cada mañana lo llama el cron de Vercel (vercel.json) con «Authorization: Bearer CRON_SECRET»: correo + Telegram.
@@ -21,6 +22,8 @@ import { AVISO_SIN_ACCESO, tieneAcceso } from '../src/acceso.js';
 //
 // Pruebas (solo con la clave del cron): ?prueba=1 → correo a EMAIL_USER y nada por Telegram;
 // ?soloTelegram=1 → solo Telegram.
+// Además, el cron de verdad (sin ?prueba ni ?soloTelegram) quita las facturas de taller que se quedan atrás
+// (api/_lib/limpiezaFacturas.ts; en la práctica, una vez al año, el 1 de julio) y, si quita algo, lo avisa por Telegram.
 
 const PARA_POR_DEFECTO = 'jordi@fruitesbonany.com';
 
@@ -121,10 +124,10 @@ export function textoTelegram({ conCita, vencidos, proximos, revisar, incidencia
   return L.join('\n');
 }
 
-async function enviarTelegram(r: Resumen) {
+async function enviarTelegram(r: Resumen | string) {
   const chats = (process.env.TELEGRAM_AVISOS || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (!process.env.TELEGRAM_TOKEN || chats.length === 0) return 'sin configurar';
-  const texto = textoTelegram(r);
+  const texto = typeof r === 'string' ? r : textoTelegram(r);
   for (const chat of chats) await enviarTexto(chat, texto);
   return `enviado a ${chats.length} chat(s)`;
 }
@@ -152,20 +155,36 @@ export default async function reporteDiario(req: any, res: any) {
       pedidoPor = token.email!;
     }
 
+    // 1b) Facturas de taller de antes del corte (src/reparaciones.ts). Solo el cron de verdad; si falla, el reporte sale igual.
+    const q = req.query || {};
+    const prueba = esCron && String(q.prueba) === '1';
+    const soloTelegram = esCron && String(q.soloTelegram) === '1';
+    let limpieza: unknown;
+    if (esCron && !prueba && !soloTelegram) {
+      try {
+        const l = await limpiarFacturasViejas();
+        limpieza = l;
+        if (l.quitadas) {
+          try { await enviarTelegram(textoLimpieza(l)); } catch (e: any) { console.error('[reporte] aviso de la limpieza:', e?.message || e); }
+        }
+      } catch (e: any) {
+        limpieza = 'error: ' + (e?.message || e);
+        console.error('[reporte] limpieza de facturas:', e);
+      }
+      console.log('[reporte] limpieza de facturas:', JSON.stringify(limpieza));
+    }
+
     // 2) Leer la flota y separar citas, vencidos y próximos.
     const flota = await cargarFlota();
     const r = resumir(flota);
     const cuenta = { conCita: r.conCita.length, vencidos: r.vencidos.length, proximos: r.proximos.length, revisar: r.revisar.length, incidencias: r.incidencias.length, aceite: r.aceite.length };
     if (cuenta.conCita + cuenta.vencidos + cuenta.proximos + cuenta.revisar + cuenta.incidencias + cuenta.aceite === 0) {
       console.log(`[reporte] ${pedidoPor}: nada pendiente, no se envía (${flota.length} vehículos)`);
-      return res.status(200).json({ enviado: false, motivo: 'No hay trámites pendientes', vehiculos: flota.length });
+      return res.status(200).json({ enviado: false, motivo: 'No hay trámites pendientes', vehiculos: flota.length, ...(limpieza ? { limpieza } : {}) });
     }
 
     // 3) Enviar. Si falla un canal, el otro sale igual.
-    const q = req.query || {};
-    const prueba = esCron && String(q.prueba) === '1';
-    const soloTelegram = esCron && String(q.soloTelegram) === '1';
-    const salida: Record<string, unknown> = { enviado: true, ...cuenta };
+    const salida: Record<string, unknown> = { enviado: true, ...cuenta, ...(limpieza ? { limpieza } : {}) };
 
     if (!soloTelegram) {
       const para = prueba ? process.env.EMAIL_USER! : (process.env.REPORTE_PARA || PARA_POR_DEFECTO);
