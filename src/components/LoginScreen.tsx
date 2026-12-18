@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Car, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 
@@ -45,9 +45,7 @@ export function LoginScreen({ aviso }: { aviso?: string }) {
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
       <div className="bg-white rounded-3xl shadow-xl border border-slate-100 p-10 w-full max-w-sm flex flex-col items-center gap-6">
-        <div className="bg-blue-600 text-white p-3 rounded-2xl shadow-lg shadow-blue-200">
-          <Car className="w-8 h-8" />
-        </div>
+        <img src="/logo-bonany.png" alt="Bon Any" className="h-14 w-auto" />
         <div className="text-center">
           <h1 className="text-2xl font-bold text-slate-800">Flotas Bonany</h1>
           <p className="text-slate-500 text-sm mt-1">Solo con la cuenta de Facu o con la de Bon Any.</p>

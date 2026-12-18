@@ -48,7 +48,7 @@ export const IncidenciasVehiculo = ({ vehiculo }: { vehiculo: Vehicle }) => {
         <div className="mb-3 flex gap-2 flex-wrap">
           <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && apuntar()}
             placeholder="Qué pasa (p. ej. ruido al frenar)" className="flex-1 min-w-[200px] border border-slate-200 rounded-lg p-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none" />
-          <button onClick={apuntar} disabled={guardando || !texto.trim()} className="bg-amber-500 text-white px-4 py-2 rounded-lg font-bold text-sm disabled:opacity-50">{guardando ? 'Guardando…' : 'Apuntar'}</button>
+          <button onClick={apuntar} disabled={guardando || !texto.trim()} className="bg-amber-400 text-amber-950 px-4 py-2 rounded-lg font-bold text-sm disabled:opacity-50">{guardando ? 'Guardando…' : 'Apuntar'}</button>
           <button onClick={() => { setAbierto(false); setTexto(''); }} className="px-3 py-2 rounded-lg text-sm text-slate-500 hover:bg-slate-100">Cancelar</button>
         </div>
       )}

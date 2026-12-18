@@ -1,1 +1,82 @@
 @import "tailwindcss";
+
+/*
+  Estilo de Bon Any (Facu, 18/12/2026: «ponle el estilo de Bon Any a la aplicación de flota»).
+  Colores y letra de fruitesbonany.com, los mismos del tablero de compras (compras-bonany.vercel.app).
+  Toda la app usa clases de Tailwind (bg-blue-600, text-slate-500…): aquí se cambia el color que hay
+  detrás de cada una, así no hay que tocar los componentes.
+    blue    → azul Bon Any (#0071b9, oscuro #0a5592)
+    slate   → grises azulados de la web (fondo #f1f4f7, tinta #1f2d3a)
+    emerald → verde Bon Any (#8abd24, texto #4a770c)
+    amber   → amarillo Bon Any (#ffcf21, texto #6a5100)
+    orange  → naranja Bon Any (#ec6608, texto #ad4700)
+  El rojo se queda como estaba: aquí quiere decir «vencido» y no se suaviza.
+*/
+@theme {
+  --font-sans: "Ubuntu", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-blue-50: #e7f1f9;
+  --color-blue-100: #d3e6f4;
+  --color-blue-200: #bcd6ea;
+  --color-blue-300: #8dbde2;
+  --color-blue-400: #4a9bd3;
+  --color-blue-500: #1a85c8;
+  --color-blue-600: #0071b9;
+  --color-blue-700: #0a5592;
+  --color-blue-800: #0b4675;
+  --color-blue-900: #0c3a60;
+  --color-blue-950: #082640;
+
+  --color-slate-50: #f1f4f7;
+  --color-slate-100: #e9eef2;
+  --color-slate-200: #d9e1e8;
+  --color-slate-300: #b8c3cd;
+  --color-slate-400: #8794a1;
+  --color-slate-500: #5b6876;
+  --color-slate-600: #4a5765;
+  --color-slate-700: #36434f;
+  --color-slate-800: #1f2d3a;
+  --color-slate-900: #15202b;
+  --color-slate-950: #0c141c;
+
+  --color-emerald-50: #eff6df;
+  --color-emerald-100: #e1eec3;
+  --color-emerald-200: #cce29a;
+  --color-emerald-300: #b2d46a;
+  --color-emerald-400: #9cc93f;
+  --color-emerald-500: #8abd24;
+  --color-emerald-600: #5e8912;
+  --color-emerald-700: #4a770c;
+  --color-emerald-800: #3d620a;
+  --color-emerald-900: #2f4c08;
+  --color-emerald-950: #1c2e05;
+
+  --color-amber-50: #fff7d9;
+  --color-amber-100: #ffefb0;
+  --color-amber-200: #ffe383;
+  --color-amber-300: #ffd84f;
+  --color-amber-400: #ffcf21;
+  --color-amber-500: #e9b300;
+  --color-amber-600: #c29200;
+  --color-amber-700: #8a6a00;
+  --color-amber-800: #6a5100;
+  --color-amber-900: #4f3c00;
+  --color-amber-950: #2e2300;
+
+  --color-orange-50: #fdf0e6;
+  --color-orange-100: #fbdcc4;
+  --color-orange-200: #f8c095;
+  --color-orange-300: #f49d5c;
+  --color-orange-400: #f0812f;
+  --color-orange-500: #ec6608;
+  --color-orange-600: #cf5605;
+  --color-orange-700: #ad4700;
+  --color-orange-800: #8a3900;
+  --color-orange-900: #6b2d02;
+  --color-orange-950: #3d1900;
+
+  /* Esquinas más sobrias, como la web de Bon Any (6-8 px), en vez de las muy redondas de la plantilla. */
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+}

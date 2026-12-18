@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { Car, AlertCircle, Plus, Mail, LogOut, Truck, Wifi, WifiOff, Database, Route } from 'lucide-react';
+import { AlertCircle, Plus, Mail, LogOut, Truck, Wifi, WifiOff, Database, Route } from 'lucide-react';
 import { db, auth } from './lib/firebase';
 import { collection, onSnapshot, query } from 'firebase/firestore';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
@@ -221,7 +221,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <Car className="w-12 h-12 text-blue-600 animate-bounce" />
+          <img src="/logo-bonany.png" alt="Bon Any" className="h-12 w-auto animate-pulse" />
           <p className="text-slate-500 font-medium">{user === undefined ? 'Comprobando acceso...' : 'Cargando Flota...'}</p>
           {dataError && <p className="text-sm text-amber-700">{dataError}</p>}
         </div>
@@ -248,9 +248,10 @@ export default function App() {
     <div className="flex h-screen bg-slate-50 text-slate-900 font-sans overflow-hidden">
       {/* Menú lateral: solo en pantallas grandes. En el móvil, la barra de abajo (al final). */}
       <div className="hidden md:flex w-72 bg-white border-r border-slate-200 flex-col p-6 shrink-0">
+        {/* Cabecera como la del tablero de compras: logo de Bon Any y, tras una raya, el nombre de la app. */}
         <div className="flex items-center gap-3 mb-10 px-2">
-          <div className="bg-blue-600 text-white p-2 rounded-xl shadow-lg shadow-blue-200">B</div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-800">Flotas Bonany</h1>
+          <img src="/logo-bonany.png" alt="Bon Any" className="h-9 w-auto" />
+          <h1 className="text-lg font-medium text-blue-700 pl-3 border-l border-slate-200 leading-tight">Flotas</h1>
         </div>
         <nav className="flex-1">
           <ul className="space-y-2 text-sm font-medium">
@@ -281,6 +282,11 @@ export default function App() {
       {/* Main Content Area */}
       {/* min-w-0: sin esto, en el móvil la tabla ensanchaba la página más que la pantalla y se cortaba por la derecha. */}
       <main className="flex-1 min-w-0 flex flex-col p-3 md:p-8 space-y-4 md:space-y-6 overflow-y-auto overflow-x-hidden pb-24 md:pb-8">
+        {/* En el móvil no hay menú lateral: la marca va en una barra fina arriba. */}
+        <div className="md:hidden flex items-center gap-3 shrink-0 -mx-3 -mt-3 px-4 py-2.5 bg-white border-b border-slate-200">
+          <img src="/logo-bonany.png" alt="Bon Any" className="h-7 w-auto" />
+          <span className="text-base font-medium text-blue-700 pl-3 border-l border-slate-200 leading-tight">Flotas</span>
+        </div>
         {cuotaAgotada && (
           <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-4 text-sm font-medium shrink-0">
             ⚠️ {AVISO_CUOTA}
@@ -337,14 +343,14 @@ export default function App() {
           <RepartoDias vehicles={vehicles} setSelectedVehicle={setSelectedVehicle} demo={DEMO} />
         )}
 
-        <div className="hidden md:flex bg-slate-900 text-white p-4 rounded-2xl items-center justify-between px-6 shadow-xl shrink-0 mt-auto gap-4">
+        <div className="hidden md:flex bg-blue-700 text-white p-4 rounded-2xl items-center justify-between px-6 shadow-sm shrink-0 mt-auto gap-4">
           <div className="flex items-center gap-6 text-[11px] font-bold">
             <span className={`flex items-center gap-2 ${enLinea ? 'text-emerald-300' : 'text-amber-300'}`}>
               {enLinea ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}{enLinea ? 'Conectado' : 'Sin conexión'}
             </span>
             <span className={`flex items-center gap-2 ${estadoDatos.color}`}><Database className="w-3.5 h-3.5" />{estadoDatos.texto}</span>
           </div>
-          <div className="text-[10px] text-slate-500 font-bold">Flotas Bonany</div>
+          <div className="text-[10px] text-blue-200 font-bold">Flotas Bonany</div>
         </div>
         {/* En el móvil, el estado solo sale si algo va mal. */}
         {estadoDatos.texto !== 'Datos al día' && (
